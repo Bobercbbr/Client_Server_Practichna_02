@@ -464,6 +464,9 @@ srv.Shutdown(shutdownCtx)
 go test ./... -v
 go test -race ./...
 go vet ./...
+
+# Сервер під детектором гонитви (окремий запуск, якщо порти вільні)
+go run -race .
 ```
 
 | Тест | Що перевіряє |
