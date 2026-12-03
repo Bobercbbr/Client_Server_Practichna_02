@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device &amp; Dispatcher Gateway — веб-консоль</title>
+<style>
+  :root {
+    --bg: #0a0f13;
+    --panel: #10181f;
+    --panel-2: #0d1419;
+    --border: #20303a;
+    --border-soft: #18252d;
+    --text: #dbe7ee;
+    --muted: #7f93a1;
+    --dim: #53646f;
+    --accent: #35d6c0;
+    --accent-soft: rgba(53, 214, 192, .12);
+    --blue: #5aa9ff;
+    --amber: #f2b45f;
+    --red: #ff6f6f;
+    --purple: #b49bff;
+    --mono: "Cascadia Mono", "JetBrains Mono", "Consolas", "SFMono-Regular", monospace;
+    --sans: "Segoe UI", "Inter", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background:
+      radial-gradient(900px 500px at 12% -10%, rgba(53,214,192,.10), transparent 60%),
+      radial-gradient(800px 500px at 100% 0%, rgba(90,169,255,.07), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app { max-width: 1440px; margin: 0 auto; padding: 22px 22px 26px; }
+
+  header.top {
+    display: flex; align-items: center; gap: 16px;
+    padding: 4px 2px 20px;
+  }
+  .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: linear-gradient(145deg, #173039, #0e1a20);
+    border: 1px solid #24424c;
+    display: grid; place-items: center;
+    box-shadow: inset 0 0 18px rgba(53,214,192,.10), 0 6px 20px rgba(0,0,0,.35);
+    flex: none;
+  }
+  .logo svg { width: 24px; height: 24px; }
+  .brand h1 { font-size: 17px; margin: 0; letter-spacing: .2px; font-weight: 650; }
+  .brand p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; font-family: var(--mono); }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .clock { font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: .5px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 7px 12px; border-radius: 999px;
+    border: 1px solid var(--border); background: rgba(16,24,31,.8);
+    font-family: var(--mono); font-size: 11px; letter-spacing: .8px; text-transform: uppercase;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); box-shadow: 0 0 0 3px rgba(127,147,161,.10); }
+  .pill.online { color: var(--accent); border-color: rgba(53,214,192,.35); background: var(--accent-soft); }
+  .pill.online .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(53,214,192,.16), 0 0 10px var(--accent); animation: pulse 2.4s ease-in-out infinite; }
+  .pill.offline { color: var(--red); border-color: rgba(255,111,111,.35); background: rgba(255,111,111,.08); }
+  .pill.offline .dot { background: var(--red); }
+  .pill.connecting { color: var(--amber); border-color: rgba(242,180,95,.35); background: rgba(242,180,95,.08); }
+  .pill.connecting .dot { background: var(--amber); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 268px minmax(0, 1fr) 296px;
+    gap: 16px;
+    align-items: start;
+  }
+  .panel {
+    background: linear-gradient(180deg, rgba(17,25,32,.92), rgba(13,20,25,.92));
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.18);
+    overflow: hidden;
+  }
+  .panel-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 13px 15px;
+    border-bottom: 1px solid var(--border-soft);
+    color: var(--muted);
+    font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; font-weight: 600;
+  }
+  .panel-head .spacer { margin-left: auto; }
+  .panel-body { padding: 15px; }
+
+  .kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 12.5px; border-bottom: 1px dashed rgba(32,48,58,.55); }
+  .kv:last-child { border-bottom: none; }
+  .kv span:first-child { color: var(--muted); }
+  .kv span:last-child { font-family: var(--mono); font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+  .kv .ok { color: var(--accent); }
+
+  .btn {
+    appearance: none; cursor: pointer;
+    border: 1px solid var(--border); background: rgba(255,255,255,.02);
+    color: var(--text); border-radius: 9px;
+    padding: 8px 12px; font-size: 12px; font-family: var(--sans);
+    transition: .16s ease;
+  }
+  .btn:hover { border-color: #31505e; background: rgba(53,214,192,.07); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: linear-gradient(180deg, #2ec4b0, #23a896); border-color: #2ec4b0; color: #06231f; font-weight: 650; }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.ghost { border-color: transparent; color: var(--muted); }
+  .btn.ghost:hover { color: var(--text); background: rgba(255,255,255,.04); }
+  .btn.block { width: 100%; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .cmd-list { display: grid; gap: 6px; margin-top: 2px; }
+  .cmd {
+    display: flex; align-items: baseline; gap: 8px;
+    padding: 7px 9px; border-radius: 8px;
+    border: 1px solid transparent; cursor: pointer;
+    font-family: var(--mono); font-size: 11.5px;
+    color: var(--text); background: rgba(255,255,255,.015);
+    text-align: left; width: 100%;
+  }
+  .cmd:hover { border-color: var(--border); background: rgba(53,214,192,.06); }
+  .cmd b { color: var(--accent); font-weight: 600; }
+  .cmd small { color: var(--dim); margin-left: auto; font-size: 10px; font-family: var(--sans); }
+
+  .console {
+    display: flex; flex-direction: column;
+    height: min(720px, calc(100vh - 190px));
+    min-height: 460px;
+  }
+  .console .panel-head { padding-right: 10px; }
+  .dot-live { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .log {
+    flex: 1; overflow-y: auto; padding: 12px 4px 12px 14px;
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.75;
+    scrollbar-width: thin; scrollbar-color: #2a3d48 transparent;
+    background:
+      repeating-linear-gradient(180deg, transparent 0 25px, rgba(255,255,255,.012) 25px 26px);
+  }
+  .log::-webkit-scrollbar { width: 9px; }
+  .log::-webkit-scrollbar-thumb { background: #253742; border-radius: 8px; border: 3px solid var(--panel); }
+  .line { display: flex; gap: 9px; padding: 1px 8px 1px 0; border-radius: 5px; animation: lineIn .18s ease-out; }
+  .line:hover { background: rgba(255,255,255,.02); }
+  @keyframes lineIn { from { opacity: 0; transform: translateY(2px); } }
+  .ts { color: #465965; font-size: 10.5px; padding-top: 2px; flex: none; width: 56px; user-select: none; }
+  .tag {
+    flex: none; align-self: flex-start; margin-top: 2px;
+    font-size: 9.5px; letter-spacing: .7px; text-transform: uppercase; font-weight: 700;
+    padding: 1px 6px; border-radius: 4px; min-width: 54px; text-align: center;
+  }
+  .txt { white-space: pre-wrap; word-break: break-word; color: #c6d5df; }
+  .t-echo { color: #0a1f1c; background: rgba(53,214,192,.85); }
+  .t-time { color: #0a1a28; background: rgba(90,169,255,.9); }
+  .t-system { color: #8fa3b0; background: rgba(143,163,176,.10); border: 1px solid rgba(143,163,176,.18); }
+  .t-server { color: #8fd8ff; background: rgba(90,169,255,.10); border: 1px solid rgba(90,169,255,.18); }
+  .t-broadcast { color: #2a1a04; background: rgba(242,180,95,.88); }
+  .t-telemetry { color: #170f2e; background: rgba(180,155,255,.9); }
+  .t-error { color: #300a0a; background: rgba(255,111,111,.88); }
+  .t-help { color: #9fb0bc; background: rgba(159,176,188,.12); border: 1px solid rgba(159,176,188,.2); }
+  .t-plain { color: #c6d5df; background: rgba(255,255,255,.05); }
+
+  .composer {
+    display: flex; gap: 9px; padding: 12px 13px;
+    border-top: 1px solid var(--border-soft);
+    background: rgba(10,16,20,.6);
+  }
+  .prompt { color: var(--accent); font-family: var(--mono); font-size: 15px; padding-top: 8px; user-select: none; }
+  .composer input {
+    flex: 1; min-width: 0;
+    background: #0a1116; border: 1px solid var(--border);
+    color: var(--text); border-radius: 9px;
+    padding: 10px 12px; font-family: var(--mono); font-size: 12.5px; outline: none;
+    transition: border-color .15s;
+  }
+  .composer input:focus { border-color: rgba(53,214,192,.55); box-shadow: 0 0 0 3px rgba(53,214,192,.08); }
+  .composer input::placeholder { color: #465965; }
+
+  .stat-big { font-family: var(--mono); font-size: 34px; font-weight: 600; color: var(--text); line-height: 1; }
+  .stat-label { color: var(--muted); font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; margin-top: 6px; }
+  .split { display: flex; gap: 8px; margin-top: 14px; }
+  .split div { flex: 1; background: var(--panel-2); border: 1px solid var(--border-soft); border-radius: 9px; padding: 9px 10px; }
+  .split span { display: block; color: var(--dim); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+  .split b { font-family: var(--mono); font-size: 16px; font-weight: 600; color: var(--text); }
+  .split .tcp b { color: var(--blue); }
+  .split .web b { color: var(--accent); }
+
+  .field { margin-bottom: 10px; }
+  .field label { display: block; color: var(--muted); font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+  .field input {
+    width: 100%; background: #0a1116; border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 9px 10px; font-family: var(--mono); font-size: 12px; outline: none;
+  }
+  .field input:focus { border-color: rgba(180,155,255,.5); box-shadow: 0 0 0 3px rgba(180,155,255,.07); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 11px; }
+  .chip {
+    cursor: pointer; border: 1px solid var(--border); background: rgba(255,255,255,.02);
+    color: var(--muted); border-radius: 999px; padding: 4px 9px; font-size: 10.5px; font-family: var(--mono);
+  }
+  .chip:hover { color: var(--purple); border-color: rgba(180,155,255,.4); }
+  .hint { color: var(--dim); font-size: 10.5px; line-height: 1.5; margin-top: 9px; }
+  .hint code { color: var(--purple); font-family: var(--mono); }
+
+  .proto { display: grid; gap: 5px; margin-top: 4px; }
+  .proto div { display: flex; justify-content: space-between; gap: 8px; font-family: var(--mono); font-size: 11px; padding: 4px 0; border-bottom: 1px dashed rgba(32,48,58,.5); }
+  .proto div:last-child { border-bottom: none; }
+  .proto span:last-child { color: var(--dim); font-size: 10px; font-family: var(--sans); text-align: right; }
+
+  footer { display: flex; justify-content: space-between; gap: 12px; padding: 16px 3px 0; color: var(--dim); font-size: 11px; }
+  footer b { color: var(--muted); font-weight: 500; }
+
+  @media (max-width: 1120px) {
+    .grid { grid-template-columns: 240px minmax(0, 1fr); }
+    .col-right { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .console { height: 560px; }
+  }
+  @media (max-width: 760px) {
+    .app { padding: 14px 12px 20px; }
+    .grid { grid-template-columns: 1fr; }
+    .col-left { order: 2; }
+    .col-right { grid-template-columns: 1fr; order: 3; }
+    .col-console { order: 1; }
+    .console { height: 62vh; min-height: 420px; }
+    .brand p { display: none; }
+    .clock { display: none; }
+    .ts { width: 44px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#35d6c0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12h4l2.2-5.2 4.1 10.4L15.5 12H21"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Device &amp; Dispatcher Gateway</h1>
+        <p>TCP :9000 &nbsp;·&nbsp; UDP :9001 &nbsp;·&nbsp; WEB :8080</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="clock" id="clock">--:--:--</span>
+      <span class="pill offline" id="statusPill"><i class="dot"></i><span id="statusText">офлайн</span></span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <aside class="col-left" style="display:grid; gap:16px;">
+      <section class="panel">
+        <div class="panel-head">Сесія диспетчера</div>
+        <div class="panel-body">
+          <div class="kv"><span>Стан</span><span id="sessionState" class="ok">очікування</span></div>
+          <div class="kv"><span>ID сесії</span><span id="sessionId">—</span></div>
+          <div class="kv"><span>Протокол</span><span>текст + \n</span></div>
+          <div class="kv"><span>Транспорт</span><span>SSE / HTTP</span></div>
+          <button class="btn block" id="reconnectBtn" style="margin-top:12px;">Перепідключитися</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">Швидкі команди</div>
+        <div class="panel-body">
+          <div class="cmd-list">
+            <button class="cmd" data-cmd="ECHO Привіт з веб-консолі"><b>ECHO</b> текст<small>луна</small></button>
+            <button class="cmd" data-cmd="TIME"><b>TIME</b><small>час сервера</small></button>
+            <button class="cmd" data-cmd="BROADCAST Повідомлення всім диспетчерам"><b>BROADCAST</b> текст<small>усім</small></button>
+            <button class="cmd" data-cmd="HELP"><b>HELP</b><small>довідка</small></button>
+            <button class="cmd" data-cmd="CLOSE"><b>CLOSE</b><small>вийти</small></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">Протокол</div>
+        <div class="panel-body">
+          <div class="proto">
+            <div><span>ECHO &lt;текст&gt;</span><span>луна</span></div>
+            <div><span>TIME</span><span>RFC3339</span></div>
+            <div><span>BROADCAST &lt;текст&gt;</span><span>іншим</span></div>
+            <div><span>CLOSE / QUIT</span><span>розрив</span></div>
+            <div><span>SHUTDOWN</span><span>сервер</span></div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <main class="col-console">
+      <section class="panel console">
+        <div class="panel-head">
+          <i class="dot-live" id="liveDot" style="background:#53646f;box-shadow:none;"></i>
+          Журнал подій
+          <span class="spacer"></span>
+          <button class="btn ghost" id="clearBtn" style="padding:4px 8px;font-size:11px;">Очистити</button>
+        </div>
+        <div class="log" id="log" aria-live="polite"></div>
+        <div class="composer">
+          <span class="prompt">&gt;</span>
+          <input id="commandInput" autocomplete="off" spellcheck="false" placeholder="ECHO Привіт   ·   BROADCAST Усім привіт   ·   TIME">
+          <button class="btn primary" id="sendBtn">Надіслати</button>
+        </div>
+      </section>
+    </main>
+
+    <aside class="col-right" style="display:grid; gap:16px;">
+      <section class="panel">
+        <div class="panel-head">Активні клієнти</div>
+        <div class="panel-body">
+          <div class="stat-big" id="statClients">0</div>
+          <div class="stat-label">у реєстрі сервера</div>
+          <div class="split">
+            <div class="tcp"><span>TCP</span><b id="statTCP">0</b></div>
+            <div class="web"><span>WEB</span><b id="statWeb">0</b></div>
+          </div>
+          <div class="kv" style="margin-top:12px;"><span>Uptime</span><span id="statUptime">—</span></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">Симулятор сенсора</div>
+        <div class="panel-body">
+          <div class="field">
+            <label>Датаграма UDP</label>
+            <input id="telemetryInput" value="temp=24.5;press=750" spellcheck="false">
+          </div>
+          <div class="chips">
+            <button class="chip" data-tele="temp=24.5;press=750">клімат</button>
+            <button class="chip" data-tele="vibration=0.12;rpm=1450">мотор</button>
+            <button class="chip" data-tele="status=online;battery=87">статус</button>
+          </div>
+          <button class="btn block" id="telemetryBtn">Надіслати на UDP :9001</button>
+          <div class="hint">Датаграма йде на <code>127.0.0.1:9001</code> і транслюється всім TCP- та веб-клієнтам.</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">Як це працює</div>
+        <div class="panel-body">
+          <div class="hint" style="margin-top:0;">
+            Сервер тримає <b style="color:var(--text)">горутину на кожне з'єднання</b>,
+            реєстр клієнтів захищений <code>sync.RWMutex</code>, а розсилка йде через
+            черги повідомлень. UDP-телеметрія приймається паралельним циклом
+            <code>ReadFrom</code>.
+          </div>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <footer>
+    <span>Практична робота №2 · <b>Сокетне програмування TCP/UDP</b> · Go <b>net</b></span>
+    <span>Веб-консоль є додатковим клієнтом поверх того ж протоколу</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const logEl = $("log");
+  const inputEl = $("commandInput");
+  const statusPill = $("statusPill");
+  const statusText = $("statusText");
+  const sessionState = $("sessionState");
+  const liveDot = $("liveDot");
+
+  const sid = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).replace(/-/g, "");
+  $("sessionId").textContent = sid.slice(0, 8);
+
+  let es = null;
+  let closedByUser = false;
+  let reconnectTimer = null;
+
+  function setStatus(kind, text) {
+    statusPill.className = "pill " + kind;
+    statusText.textContent = text;
+    if (kind === "online") {
+      sessionState.textContent = "підключено";
+      sessionState.className = "ok";
+      liveDot.style.background = "var(--accent)";
+      liveDot.style.boxShadow = "0 0 8px var(--accent)";
+    } else if (kind === "connecting") {
+      sessionState.textContent = "підключення…";
+      sessionState.className = "";
+      liveDot.style.background = "var(--amber)";
+      liveDot.style.boxShadow = "none";
+    } else {
+      sessionState.textContent = text;
+      sessionState.className = "";
+      liveDot.style.background = "#53646f";
+      liveDot.style.boxShadow = "none";
+    }
+  }
+
+  function tagFor(text) {
+    const m = text.match(/^\[([^\]]+)\]/);
+    if (!m) return { cls: "t-plain", label: "LOG", body: text };
+    const raw = m[1].trim();
+    const body = text.slice(m[0].length).replace(/^:\s*/, "");
+    const key = raw.toUpperCase();
+    if (key === "ECHO") return { cls: "t-echo", label: "ECHO", body };
+    if (key === "TIME") return { cls: "t-time", label: "TIME", body };
+    if (key.startsWith("TELEMETRY")) return { cls: "t-telemetry", label: "TELEMETRY", body };
+    if (key.startsWith("СПОВІЩАННЯ")) return { cls: "t-broadcast", label: "BROADCAST", body: raw + (body ? ": " + body : "") };
+    if (key === "ПОМИЛКА") return { cls: "t-error", label: "ERROR", body };
+    if (key === "ДОВІДКА") return { cls: "t-help", label: "HELP", body };
+    if (key === "СИСТЕМА") return { cls: "t-system", label: "SYSTEM", body };
+    if (key === "СЕРВЕР") return { cls: "t-server", label: "SERVER", body };
+    return { cls: "t-plain", label: raw.slice(0, 12), body };
+  }
+
+  function append(text) {
+    const nearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 60;
+    const { cls, label, body } = tagFor(text);
+    const row = document.createElement("div");
+    row.className = "line";
+
+    const ts = document.createElement("span");
+    ts.className = "ts";
+    ts.textContent = new Date().toLocaleTimeString("uk-UA", { hour12: false });
+
+    const tag = document.createElement("span");
+    tag.className = "tag " + cls;
+    tag.textContent = label;
+
+    const txt = document.createElement("span");
+    txt.className = "txt";
+    txt.textContent = body;
+
+    row.append(ts, tag, txt);
+    logEl.appendChild(row);
+    while (logEl.children.length > 500) logEl.removeChild(logEl.firstChild);
+    if (nearBottom) logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function connect() {
+    closedByUser = false;
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    if (es) { es.close(); es = null; }
+
+    setStatus("connecting", "підключення");
+    es = new EventSource("/events?sid=" + encodeURIComponent(sid));
+
+    es.onopen = () => setStatus("online", "онлайн");
+    es.onmessage = (event) => append(event.data);
+    es.onerror = () => {
+      if (closedByUser) return;
+      if (es && es.readyState === EventSource.CLOSED) {
+        setStatus("offline", "сервер недоступний");
+        reconnectTimer = setTimeout(connect, 3000);
+      } else {
+        setStatus("connecting", "перепідключення");
+      }
+    };
+  }
+
+  async function sendLine(line, opts = {}) {
+    line = String(line || "").trim();
+    if (!line) return;
+    try {
+      const res = await fetch("/api/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sid, line }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        append("[ПОМИЛКА] " + (data.error || ("HTTP " + res.status)));
+        return;
+      }
+      if (!opts.keepInput) inputEl.value = "";
+      if (/^(CLOSE|QUIT)\b/i.test(line)) {
+        closedByUser = true;
+        if (es) es.close();
+        setStatus("offline", "сесію закрито");
+      }
+    } catch (err) {
+      append("[ПОМИЛКА] Немає зв'язку з сервером: " + err.message);
+      setStatus("offline", "сервер недоступний");
+    }
+  }
+
+  $("sendBtn").addEventListener("click", () => sendLine(inputEl.value));
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); sendLine(inputEl.value); }
+  });
+  $("reconnectBtn").addEventListener("click", connect);
+  $("clearBtn").addEventListener("click", () => { logEl.innerHTML = ""; });
+
+  document.querySelectorAll(".cmd").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cmd = btn.getAttribute("data-cmd");
+      inputEl.value = cmd;
+      sendLine(cmd);
+    });
+  });
+
+  document.querySelectorAll(".chip").forEach((chip) => {
+    chip.addEventListener("click", () => { $("telemetryInput").value = chip.getAttribute("data-tele"); });
+  });
+
+  $("telemetryBtn").addEventListener("click", async () => {
+    const message = $("telemetryInput").value.trim();
+    if (!message) return;
+    try {
+      const res = await fetch("/api/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        append("[ПОМИЛКА] " + (data.error || ("HTTP " + res.status)));
+      }
+    } catch (err) {
+      append("[ПОМИЛКА] " + err.message);
+    }
+  });
+
+  async function refreshStats() {
+    try {
+      const res = await fetch("/api/stats", { cache: "no-store" });
+      if (!res.ok) return;
+      const s = await res.json();
+      $("statClients").textContent = s.clients;
+      $("statTCP").textContent = s.tcp;
+      $("statWeb").textContent = s.web;
+      const sec = Number(s.uptime_sec) || 0;
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), ss = sec % 60;
+      $("statUptime").textContent = (h ? h + "г " : "") + (m ? m + "х " : "") + ss + "с";
+    } catch (_) { /* сервер недоступний */ }
+  }
+
+  function tickClock() {
+    $("clock").textContent = new Date().toLocaleTimeString("uk-UA", { hour12: false });
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+  setInterval(refreshStats, 3000);
+  refreshStats();
+
+  connect();
+})();
+</script>
+</body>
+</html>
